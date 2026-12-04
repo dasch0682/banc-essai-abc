@@ -115,6 +115,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <p class="small">Estimation = prix d'entrée × jetons d'entrée + prix de sortie × jetons de sortie. Le nombre de jetons d'une image varie selon le modèle. Après un test, le coût réel mesuré s'affiche à côté de chaque modèle testé.</p>
     </details>
     <p class="small" id="studyNote">OmniScore-Bench (arXiv 2611.17870, nov. 2026) a évalué 12 modèles sur la lecture de partitions. Le NED indiqué est sa distance d'édition sur des extraits monophoniques : plus bas, c'est mieux. L'étude n'a pas testé de photos. L'indice AA est un indice général d'Artificial Analysis, sans lien direct avec la lecture de partitions.</p>
+    <fieldset class="fs"><legend>Modèle spécialisé hors OpenRouter</legend>
+      <label><input type="checkbox" id="legatoOn"> <b>Legato</b> — reconnaissance de partitions imprimées vers ABC (licence MIT), via un Space Hugging Face</label>
+      <div class="grid" style="margin-top:6px">
+        <div><label class="f" for="legatoUrl">Adresse du Space</label><input id="legatoUrl" placeholder="https://guang-yang-legato-demo.hf.space"></div>
+        <div><label class="f" for="hfToken">Jeton Hugging Face (facultatif)</label><input id="hfToken" type="password" autocomplete="off" placeholder="hf_..."></div>
+      </div>
+      <p class="small">Par défaut : la démo publique des auteurs, gratuite mais sans garantie de disponibilité, avec un quota de GPU partagé. Vous pouvez dupliquer ce Space sur votre compte et mettre son adresse ici. Le jeton est enregistré sur cet appareil seulement. Les photos sont envoyées au Space choisi.</p>
+    </fieldset>
     <div class="row small" id="mCount"></div>
     <div id="modelList"></div>
     <div class="row" style="margin-top:8px"><input id="manual" placeholder="Ou saisir un identifiant, ex. fournisseur/modele" style="flex:1 1 220px"><button id="addModel">Ajouter</button></div>
@@ -315,7 +323,32 @@ function renderModels(){
 }
 $('#modelList').onchange=e=>{const id=e.target.dataset.id;if(!id)return;toggle(id,e.target.checked)};
 function toggle(id,on){S.sel=S.sel.filter(x=>x!==id);if(on)S.sel.push(id);store.set('sel',S.sel);renderSel()}
+/* ---------- Legato (Space Gradio) ---------- */
+const LEGATO_ID='hf:legato',LEGATO_DEF='https://guang-yang-legato-demo.hf.space';
+$('#legatoUrl').value=store.get('legatoUrl','');
+$('#hfToken').value=store.get('hfToken','');
+$('#legatoUrl').oninput=()=>store.set('legatoUrl',$('#legatoUrl').value.trim());
+$('#hfToken').oninput=()=>store.set('hfToken',$('#hfToken').value.trim());
+$('#legatoOn').onchange=e=>toggle(LEGATO_ID,e.target.checked);
+async function callLegato(r,ph,signal){
+  const base=($('#legatoUrl').value.trim()||LEGATO_DEF).replace(/\/+$/,''),tok=$('#hfToken').value.trim();
+  const h=tok?{Authorization:'Bearer '+tok}:{};
+  const blob=await (await fetch(ph.prepUrl)).blob();
+  const fd=new FormData();fd.append('files',blob,'photo.jpg');
+  const up=await fetch(base+'/gradio_api/upload',{method:'POST',headers:h,body:fd,signal});
+  if(!up.ok)throw new Error('Envoi de l\'image refusé (HTTP '+up.status+')');
+  const paths=await up.json();
+  const c=await fetch(base+'/gradio_api/call/run_legato',{method:'POST',signal,headers:{...h,'Content-Type':'application/json'},
+    body:JSON.stringify({data:[{path:paths[0],meta:{_type:'gradio.FileData'}}]})});
+  if(!c.ok)throw new Error('Appel refusé (HTTP '+c.status+')');
+  const {event_id}=await c.json();
+  const txt=await (await fetch(base+'/gradio_api/call/run_legato/'+event_id,{headers:h,signal})).text();
+  const ev=[...txt.matchAll(/event: (\w+)\ndata: (.*)/g)],last=ev[ev.length-1];
+  if(!last||last[1]!=='complete'){let msg=last&&last[2];try{msg=JSON.parse(msg)}catch(e){}throw new Error('Legato : '+(msg||'pas de réponse')+' (quota GPU épuisé ou Space indisponible ?)')}
+  const out=JSON.parse(last[2]);return Array.isArray(out)?String(out[0]||''):String(out);
+}
 function renderSel(){
+  $('#legatoOn').checked=S.sel.includes(LEGATO_ID);
   $('#selected').innerHTML=S.sel.length?S.sel.map(id=>`<span class="chip">${esc(id)}<button data-rm="${esc(id)}" aria-label="Retirer">×</button></span>`).join(''):'<span class="small">Aucun modèle choisi.</span>';
 }
 $('#selected').onclick=e=>{const id=e.target.dataset.rm;if(id){toggle(id,false);renderModels()}};
@@ -384,7 +417,7 @@ function renderScore(el,abc){
 function setStatus(t){$('#status').textContent=t}
 async function run(){
   const key=$('#key').value.trim();
-  if(!key)return setStatus('Saisissez la clé OpenRouter.');
+  if(!key&&S.sel.some(m=>m!==LEGATO_ID))return setStatus('Saisissez la clé OpenRouter.');
   if(!S.sel.length)return setStatus('Choisissez au moins un modèle.');
   if(!S.photos.length)return setStatus('Ajoutez au moins une photo.');
   if(typeof ABCJS==='undefined')return setStatus('abcjs n\'a pas pu être chargé (connexion ?).');
@@ -410,6 +443,11 @@ async function call(r,key){
   const t0=performance.now(),to=new AbortController(),timer=setTimeout(()=>to.abort(),P.timeout*1000),onA=()=>to.abort();
   ctl.signal.addEventListener('abort',onA);
   try{
+    if(r.m===LEGATO_ID){
+      r.raw=await callLegato(r,ph,to.signal);r.ms=performance.now()-t0;r.cost=0;
+      r.abc=extract(r.raw);if(!r.abc)throw new Error('Réponse sans ABC');
+      r.check=check(r.abc);r.status='ok';return;
+    }
     const body={model:r.m,max_tokens:P.maxTok,messages:[{role:'user',content:[{type:'text',text:P.prompt},{type:'image_url',image_url:{url:ph.prepUrl}}]}]};
     if(P.temp!=null)body.temperature=P.temp;
     const mi=S.models.find(x=>x.id===r.m);
@@ -427,8 +465,7 @@ async function call(r,key){
   }catch(e){
     r.ms=r.ms||performance.now()-t0;r.status='erreur';
     r.err=to.signal.aborted?(ctl.signal.aborted?'Annulé':'Délai dépassé'):e.message;
-  }finally{clearTimeout(timer);ctl.signal.removeEventListener('abort',onA)}
-  r.edit=r.abc||'';
+  }finally{clearTimeout(timer);ctl.signal.removeEventListener('abort',onA);r.edit=r.abc||''}
 }
 $('#run').onclick=run;
 $('#stop').onclick=()=>ctl&&ctl.abort();
