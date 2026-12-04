@@ -344,7 +344,8 @@ async function callLegato(r,ph,signal){
   const {event_id}=await c.json();
   const txt=await (await fetch(base+'/gradio_api/call/run_legato/'+event_id,{headers:h,signal})).text();
   const ev=[...txt.matchAll(/event: (\w+)\ndata: (.*)/g)],last=ev[ev.length-1];
-  if(!last||last[1]!=='complete'){let msg=last&&last[2];try{msg=JSON.parse(msg)}catch(e){}throw new Error('Legato : '+(msg||'pas de réponse')+' (quota GPU épuisé ou Space indisponible ?)')}
+  if(!last||last[1]!=='complete'){let msg=last&&last[2];try{msg=JSON.parse(msg)}catch(e){}
+    throw new Error(msg?'Legato : '+msg:'Legato : le Space a refusé l\'exécution sans détail. Cause probable : quota GPU gratuit épuisé'+(tok?' pour votre compte':' pour les appels anonymes. Ajoutez un jeton Hugging Face')+', ou réessayez plus tard.')}
   const out=JSON.parse(last[2]);return Array.isArray(out)?String(out[0]||''):String(out);
 }
 function renderSel(){
