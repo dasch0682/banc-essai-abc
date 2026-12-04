@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc d'essai photo → ABC</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#5d6470;--line:#d9dde3;--acc:#1d4ed8;--ok:#15803d;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#e8eaee;--mute:#9aa1ad;--line:#2c313b;--acc:#7aa2ff;--ok:#4ade80;--bad:#f87171}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:18px;margin:0 12px 0 0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button[aria-selected=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px;font-size:16px;width:100%}
+input[type=checkbox]{width:auto;min-height:0}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+main{max-width:1400px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label.f{display:block;font-size:13px;color:var(--mute)}
+.small{font-size:13px;color:var(--mute)}
+#modelList{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+#modelList label{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--line);align-items:flex-start}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
+.chip button{min-height:28px;padding:0 8px;border:0}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px}
+.ph{border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center}
+.ph .box{height:120px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ph img{max-width:110px;max-height:110px;transition:transform .2s}
+.ph .row{justify-content:center;margin-top:6px}
+.ph button{min-height:34px;padding:2px 8px;font-size:13px}
+.runbar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar{flex:1 1 160px;height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar div{height:100%;width:0;background:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.mcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.mcard h3{font-size:15px;margin:0;overflow-wrap:anywhere}
+.score{background:#fff;color:#000;border-radius:8px;min-height:80px;padding:4px;overflow:hidden}
+.score svg{max-width:100%}
+.mcard textarea{min-height:160px}
+.refimg{max-width:100%;max-height:70vh;display:block;margin:8px auto;border-radius:8px}
+[hidden]{display:none!important}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:2px 0;text-align:left}.stack td::before{content:attr(data-l) " : ";color:var(--mute)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Banc d'essai photo → ABC</h1>
+  <nav>
+    <button data-v="cfg" aria-selected="true">Réglages</button>
+    <button data-v="res">Résultats</button>
+    <button data-v="cmp">Comparaison visuelle</button>
+  </nav>
+</header>
+<main>
+<section id="v-cfg">
+  <div class="card">
+    <h2>Clé OpenRouter</h2>
+    <input id="key" type="password" autocomplete="off" placeholder="sk-or-...">
+    <div class="row" style="margin-top:8px"><label><input type="checkbox" id="remember"> Mémoriser la clé sur cet appareil</label></div>
+    <p class="small">La clé est envoyée uniquement à openrouter.ai. Elle n'est jamais écrite dans le fichier.</p>
+  </div>
+  <div class="card">
+    <h2>Modèles à comparer</h2>
+    <div class="row"><button id="loadModels">Charger les modèles qui acceptent les images</button><span id="mStatus" class="small"></span></div>
+    <input id="filter" placeholder="Filtrer (ex. claude, gemini, gpt, qwen)" style="margin-top:8px">
+    <div id="modelList"></div>
+    <div class="row" style="margin-top:8px"><input id="manual" placeholder="Ou saisir un identifiant, ex. fournisseur/modele" style="flex:1 1 220px"><button id="addModel">Ajouter</button></div>
+    <div id="selected" class="row" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2>Photos</h2>
+    <input id="files" type="file" accept="image/*" multiple>
+    <p class="small">Tournez chaque photo pour qu'elle soit à l'endroit. La rotation est appliquée avant l'envoi.</p>
+    <div id="photos" class="photos"></div>
+  </div>
+  <div class="card">
+    <h2>Paramètres du test</h2>
+    <div class="grid">
+      <div><label class="f" for="tries">Essais par photo et par modèle</label><input id="tries" type="number" min="1" max="20" value="3"></div>
+      <div><label class="f" for="temp">Température (vide = défaut du modèle)</label><input id="temp" type="number" step="0.1" min="0" max="2" value="0"></div>
+      <div><label class="f" for="maxTok">Jetons max en sortie</label><input id="maxTok" type="number" min="256" value="4000"></div>
+      <div><label class="f" for="conc">Requêtes en parallèle</label><input id="conc" type="number" min="1" max="16" value="4"></div>
+      <div><label class="f" for="maxSide">Taille max de l'image (px)</label><input id="maxSide" type="number" min="512" max="4096" value="1600"></div>
+      <div><label class="f" for="quality">Qualité JPEG (0-1)</label><input id="quality" type="number" step="0.05" min="0.3" max="1" value="0.85"></div>
+      <div><label class="f" for="timeout">Délai max par requête (s)</label><input id="timeout" type="number" min="10" value="180"></div>
+    </div>
+    <label class="f" for="prompt" style="margin-top:10px">Consigne envoyée au modèle</label>
+    <textarea id="prompt" rows="12"></textarea>
+    <div class="row" style="margin-top:6px"><button id="resetPrompt">Remettre la consigne par défaut</button></div>
+  </div>
+  <div class="card">
+    <h2>Données enregistrées sur cet appareil</h2>
+    <p class="small">Réglages, modèles choisis, photos, rotations, réponses, corrections et références sont enregistrés automatiquement dans le navigateur. Ils sont restaurés à la prochaine ouverture.</p>
+    <div class="row"><button id="clearRun">Effacer photos et résultats</button><button id="clearAll">Tout effacer (clé comprise)</button><span id="dataMsg" class="small"></span></div>
+  </div>
+</section>
+
+<section id="v-res" hidden>
+  <div class="card">
+    <h2>Synthèse par modèle</h2>
+    <div id="summary" class="scroll"><p class="small">Lancez un test pour voir les résultats.</p></div>
+    <p class="small">ABC lisible : abcjs affiche au moins une portée. Stabilité : ressemblance des notes entre les essais d'une même photo. Fidélité : ressemblance des notes avec la référence que vous avez validée. Ces deux mesures sont approximatives (comparaison des suites de notes, rythmes compris).</p>
+    <div class="row"><button id="copyJson">Copier JSON</button><button id="copyCsv">Copier CSV</button><button id="dlJson">Télécharger JSON</button><span id="expMsg" class="small"></span></div>
+  </div>
+  <div class="card">
+    <details><summary>Détail de chaque appel</summary><div id="detail" class="scroll"></div></details>
+  </div>
+</section>
+
+<section id="v-cmp" hidden>
+  <div class="card">
+    <div class="row">
+      <label class="f" for="cmpPhoto">Photo</label><select id="cmpPhoto" style="flex:1 1 200px;width:auto"></select>
+    </div>
+    <div class="row" style="margin-top:8px"><span class="small">Essai :</span><button id="prevT">‹</button><span id="attempts" class="row"></span><button id="nextT">›</button></div>
+    <details style="margin-top:8px"><summary>Voir la photo</summary><img id="cmpImg" class="refimg" alt="Photo testée"></details>
+  </div>
+  <div class="card">
+    <h2>Référence validée pour cette photo</h2>
+    <p class="small">Corrigez une réponse, puis « Prendre comme référence ». La fidélité de chaque modèle est calculée par rapport à ce texte.</p>
+    <textarea id="refTa" rows="6" placeholder="Aucune référence"></textarea>
+    <div id="refScore" class="score" style="margin-top:8px"></div>
+  </div>
+  <div id="cards" class="cards"></div>
+</section>
+</main>
+<div class="runbar">
+  <button id="run" class="pri">Lancer le test</button><button id="stop" disabled>Arrêter</button>
+  <div class="bar"><div id="barIn"></div></div><span id="status" class="small">Prêt.</span>
+</div>
+<div id="scratch" style="position:absolute;left:-9999px;width:800px"></div>
+<script src="https://cdn.jsdelivr.net/npm/abcjs@6.7.2/dist/abcjs-basic-min.js"></script>
+<script>
+{
+const DEFAULT_PROMPT=`You are an expert music engraver. Transcribe ALL the music in this photo into ABC notation (standard 2.1).
+Rules:
+- Output only ABC, inside one \`\`\`abc code block. No explanation.
+- The photo may be rotated: read it in the correct orientation.
+- Each numbered exercise becomes its own tune: X: (number), T: Exercice (number), M:, L:, K:. Use clef=bass in K: or V: for bass clef staves.
+- Two staves joined by a brace: use %%score {1 2} with V:1 clef=treble and V:2 clef=bass.
+- Keep every note, rest, accidental, duration, dot, tie, slur, triplet (3, chord [..], bar line and ledger-line pitch exactly.
+- Keep dynamics (!p! !mf! !pp!...) and accents (!>!).
+- If there is no time signature, use M:none and keep bar lines as printed.
+- Never invent, complete or simplify notes. If unsure about a symbol, give your best reading and add a % comment on that line.`;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('abcbench.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('abcbench.'+k,JSON.stringify(v))}catch(e){}}};
+/* Gros volumes (photos, réponses) : IndexedDB. Petits réglages : localStorage. */
+const db={
+  p:null,
+  open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('abcbench',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}catch(e){return undefined}},
+  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){console.warn('Enregistrement impossible',e)}},
+  async del(k){try{const d=await this.open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+};
+const S={models:[],sel:store.get('sel',[]),photos:[],results:[],refs:{},tries:0,cmp:store.get('cmp',{p:null,t:1})};
+let ctl=null,P=null,runTimer=null;
+const savePhotos=()=>db.set('photos',S.photos.map(p=>({id:p.id,name:p.name,file:p.file,rot:p.rot,prepUrl:p.prepUrl,prepKey:p.prepKey})));
+const saveRun=(now)=>{clearTimeout(runTimer);const f=()=>db.set('run',{results:S.results,refs:S.refs,tries:S.tries,P});if(now)return f();runTimer=setTimeout(f,800)};
+const saveCmp=()=>store.set('cmp',S.cmp);
+const fmtUsd=v=>v==null||isNaN(v)?'–':'$'+(v<0.01?v.toFixed(5):v.toFixed(4));
+const perM=v=>v?'$'+(v*1e6).toFixed(2)+'/M':'–';
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const pct=v=>v==null?'–':Math.round(v*100)+' %';
+
+/* ---------- Vues ---------- */
+function show(v){
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.v===v);
+  for(const id of ['cfg','res','cmp'])$('#v-'+id).hidden=id!==v;
+  if(v==='res')renderSummary();
+  if(v==='cmp')renderCmp();
+}
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>show(b.dataset.v);
+
+/* ---------- Réglages ---------- */
+const savedKey=store.get('key','');
+if(savedKey){$('#key').value=savedKey;$('#remember').checked=true}
+$('#remember').onchange=()=>store.set('key',$('#remember').checked?$('#key').value.trim():'');
+$('#key').oninput=()=>{if($('#remember').checked)store.set('key',$('#key').value.trim())};
+$('#prompt').value=store.get('prompt',DEFAULT_PROMPT);
+$('#resetPrompt').onclick=()=>{$('#prompt').value=DEFAULT_PROMPT;store.set('prompt',DEFAULT_PROMPT)};
+const numIds=['tries','temp','maxTok','conc','maxSide','quality','timeout'];
+const savedP=store.get('params',{});
+for(const id of numIds)if(savedP[id]!==undefined)$('#'+id).value=savedP[id];
+const saveParams=()=>{const o={};for(const id of numIds)o[id]=$('#'+id).value;store.set('params',o);store.set('prompt',$('#prompt').value)};
+for(const id of numIds)$('#'+id).addEventListener('input',saveParams);
+$('#prompt').addEventListener('input',saveParams);
+$('#filter').value=store.get('filter','');
+function params(){
+  saveParams();
+  const n=(id,d,lo,hi)=>{const v=parseFloat($('#'+id).value);return isNaN(v)?d:Math.min(hi,Math.max(lo,v))};
+  return{tries:Math.round(n('tries',3,1,20)),temp:$('#temp').value===''?null:n('temp',0,0,2),maxTok:Math.round(n('maxTok',4000,256,64000)),
+    conc:Math.round(n('conc',4,1,16)),maxSide:Math.round(n('maxSide',1600,512,4096)),quality:n('quality',.85,.3,1),timeout:n('timeout',180,10,1200),prompt:$('#prompt').value};
+}
+
+async function loadModels(){
+  $('#mStatus').textContent='Chargement…';
+  try{
+    const r=await fetch('https://openrouter.ai/api/v1/models?input_modalities=image');
+    const j=await r.json();
+    S.models=(j.data||[]).filter(m=>{const im=m.architecture&&m.architecture.input_modalities;return !im||im.includes('image')})
+      .map(m=>({id:m.id,name:m.name||m.id,pin:+(m.pricing&&m.pricing.prompt)||0,pout:+(m.pricing&&m.pricing.completion)||0,pimg:+(m.pricing&&m.pricing.image)||0}))
+      .sort((a,b)=>a.id.localeCompare(b.id));
+    $('#mStatus').textContent=S.models.length+' modèles. Prix indicatifs d\'OpenRouter.';
+    db.set('models',{at:Date.now(),list:S.models});
+    renderModels();
+  }catch(e){$('#mStatus').textContent='Échec du chargement : '+e.message}
+}
+function renderModels(){
+  const f=$('#filter').value.trim().toLowerCase();
+  const list=S.models.filter(m=>!f||m.id.toLowerCase().includes(f)||m.name.toLowerCase().includes(f)).slice(0,250);
+  $('#modelList').innerHTML=list.map(m=>`<label><input type="checkbox" data-id="${esc(m.id)}" ${S.sel.includes(m.id)?'checked':''}><span><b>${esc(m.name)}</b><br><span class="small">${esc(m.id)} · entrée ${perM(m.pin)} · sortie ${perM(m.pout)}${m.pimg?' · image $'+m.pimg.toFixed(4):''}</span></span></label>`).join('')||'<p class="small" style="padding:8px">Aucun modèle.</p>';
+}
+$('#modelList').onchange=e=>{const id=e.target.dataset.id;if(!id)return;toggle(id,e.target.checked)};
+function toggle(id,on){S.sel=S.sel.filter(x=>x!==id);if(on)S.sel.push(id);store.set('sel',S.sel);renderSel()}
+function renderSel(){
+  $('#selected').innerHTML=S.sel.length?S.sel.map(id=>`<span class="chip">${esc(id)}<button data-rm="${esc(id)}" aria-label="Retirer">×</button></span>`).join(''):'<span class="small">Aucun modèle choisi.</span>';
+}
+$('#selected').onclick=e=>{const id=e.target.dataset.rm;if(id){toggle(id,false);renderModels()}};
+$('#loadModels').onclick=loadModels;
+$('#filter').oninput=()=>{store.set('filter',$('#filter').value);renderModels()};
+$('#addModel').onclick=()=>{const v=$('#manual').value.trim();if(v){toggle(v,true);$('#manual').value='';renderModels()}};
+
+$('#files').onchange=e=>{
+  for(const file of e.target.files)S.photos.push({id:'p'+Math.random().toString(36).slice(2,9),name:file.name,file,rot:0,url:URL.createObjectURL(file)});
+  e.target.value='';renderPhotos();savePhotos();
+};
+function renderPhotos(){
+  $('#photos').innerHTML=S.photos.map((p,i)=>`<div class="ph"><div class="box"><img src="${p.url}" style="transform:rotate(${p.rot}deg)" alt=""></div>
+  <div class="small">Photo ${i+1}</div><div class="row"><button data-rot="${p.id}">Tourner</button><button data-del="${p.id}">Retirer</button></div></div>`).join('');
+}
+$('#photos').onclick=e=>{
+  const r=e.target.dataset.rot,d=e.target.dataset.del;
+  if(r){const p=S.photos.find(x=>x.id===r);p.rot=(p.rot+90)%360;renderPhotos();savePhotos()}
+  if(d){const p=S.photos.find(x=>x.id===d);if(p)URL.revokeObjectURL(p.url);S.photos=S.photos.filter(x=>x.id!==d);renderPhotos();savePhotos()}
+};
+const photoLabel=id=>'Photo '+(S.photos.findIndex(p=>p.id===id)+1);
+
+async function prep(ph){
+  const key=[ph.rot,P.maxSide,P.quality].join('|');
+  if(ph.prepUrl&&ph.prepKey===key)return;
+  let bmp;try{bmp=await createImageBitmap(ph.file,{imageOrientation:'from-image'})}catch(e){bmp=await createImageBitmap(ph.file)}
+  const sc=Math.min(1,P.maxSide/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc);
+  const swap=ph.rot===90||ph.rot===270,c=document.createElement('canvas');
+  c.width=swap?h:w;c.height=swap?w:h;
+  const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(ph.rot*Math.PI/180);x.drawImage(bmp,-w/2,-h/2,w,h);
+  ph.prepUrl=c.toDataURL('image/jpeg',P.quality);ph.prepKey=key;
+}
+
+/* ---------- ABC ---------- */
+function extract(t){
+  if(!t)return'';
+  const m=t.match(/```(?:abc)?[^\n]*\n([\s\S]*?)```/i);
+  let s=m?m[1]:t;const i=s.search(/^X:/m);if(i>0)s=s.slice(i);
+  s=s.trim();return /^[A-Za-z]:/m.test(s)?s:'';
+}
+function check(abc){
+  try{const tunes=ABCJS.renderAbc('scratch',abc);
+    return{ok:tunes.length>0&&tunes.some(t=>t.lines&&t.lines.length),warn:tunes.reduce((a,t)=>a+(t.warnings?t.warnings.length:0),0)};
+  }catch(e){return{ok:false,warn:1}}
+}
+function notes(abc){
+  if(!abc)return[];
+  const body=abc.split('\n').filter(l=>!/^\s*([A-Za-z]:|%)/.test(l)).join(' ')
+    .replace(/"[^"]*"/g,'').replace(/![^!]*!/g,'').replace(/\+[^+\s]*\+/g,'').replace(/\[[A-Za-z]:[^\]]*\]/g,'');
+  return(body.match(/\[[_^=A-Ga-g,'\d\/]+\]\d*\/*\d*|[_^=]*[A-Ga-g][,']*\d*\/*\d*|z\d*\/*\d*/g)||[]);
+}
+function sim(a,b){
+  if(!a.length&&!b.length)return 1;
+  let prev=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur}
+  return 1-prev[b.length]/Math.max(a.length,b.length);
+}
+function renderScore(el,abc){
+  el.innerHTML='';
+  if(!abc){el.textContent='Pas d\'ABC à afficher.';return null}
+  try{const tunes=ABCJS.renderAbc(el,abc,{responsive:'resize'});return tunes.reduce((a,t)=>a+(t.warnings?t.warnings.length:0),0)}
+  catch(e){el.textContent='Erreur de rendu : '+e.message;return null}
+}
+
+/* ---------- Lancement ---------- */
+function setStatus(t){$('#status').textContent=t}
+async function run(){
+  const key=$('#key').value.trim();
+  if(!key)return setStatus('Saisissez la clé OpenRouter.');
+  if(!S.sel.length)return setStatus('Choisissez au moins un modèle.');
+  if(!S.photos.length)return setStatus('Ajoutez au moins une photo.');
+  if(typeof ABCJS==='undefined')return setStatus('abcjs n\'a pas pu être chargé (connexion ?).');
+  P=params();S.tries=P.tries;S.results=[];S.cmp.t=1;
+  setStatus('Préparation des images…');
+  for(const ph of S.photos)await prep(ph);
+  savePhotos();
+  for(let t=1;t<=P.tries;t++)for(const ph of S.photos)for(const m of S.sel)S.results.push({t,p:ph.id,m,status:'attente'});
+  ctl=new AbortController();$('#run').disabled=true;$('#stop').disabled=false;
+  let i=0,done=0;const jobs=S.results,total=jobs.length;
+  const worker=async()=>{while(i<total&&!ctl.signal.aborted){const r=jobs[i++];await call(r,key);done++;saveRun();$('#barIn').style.width=(100*done/total)+'%';setStatus(done+' / '+total+' appels terminés')}};
+  await Promise.all(Array.from({length:Math.min(P.conc,total)},worker));
+  for(const r of jobs)if(r.status==='attente'){r.status='erreur';r.err='Annulé'}
+  await saveRun(true);
+  $('#run').disabled=false;$('#stop').disabled=true;
+  const cost=jobs.reduce((a,r)=>a+(r.cost||0),0);
+  setStatus((ctl.signal.aborted?'Arrêté. ':'Terminé. ')+'Coût total '+fmtUsd(cost)+'.');
+  show('res');
+}
+async function call(r,key){
+  r.status='en cours';const ph=S.photos.find(p=>p.id===r.p);
+  const t0=performance.now(),to=new AbortController(),timer=setTimeout(()=>to.abort(),P.timeout*1000),onA=()=>to.abort();
+  ctl.signal.addEventListener('abort',onA);
+  try{
+    const body={model:r.m,max_tokens:P.maxTok,messages:[{role:'user',content:[{type:'text',text:P.prompt},{type:'image_url',image_url:{url:ph.prepUrl}}]}]};
+    if(P.temp!=null)body.temperature=P.temp;
+    const res=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:to.signal,
+      headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await res.json().catch(()=>({}));r.ms=performance.now()-t0;
+    if(j.usage){r.cost=j.usage.cost;r.inTok=j.usage.prompt_tokens;r.outTok=j.usage.completion_tokens}
+    if(!res.ok||j.error)throw new Error((j.error&&j.error.message)||('HTTP '+res.status));
+    const ch=j.choices&&j.choices[0];let c=ch&&ch.message&&ch.message.content;
+    if(Array.isArray(c))c=c.map(x=>x.text||'').join('');
+    r.raw=c||'';r.finish=ch&&ch.finish_reason;r.abc=extract(r.raw);
+    if(!r.abc)throw new Error('Réponse sans ABC'+(r.finish==='length'?' (limite de jetons atteinte)':''));
+    r.check=check(r.abc);r.status='ok';
+  }catch(e){
+    r.ms=r.ms||performance.now()-t0;r.status='erreur';
+    r.err=to.signal.aborted?(ctl.signal.aborted?'Annulé':'Délai dépassé'):e.message;
+  }finally{clearTimeout(timer);ctl.signal.removeEventListener('abort',onA)}
+  r.edit=r.abc||'';
+}
+$('#run').onclick=run;
+$('#stop').onclick=()=>ctl&&ctl.abort();
+
+/* ---------- Résultats ---------- */
+function stats(){
+  const models=[...new Set(S.results.map(r=>r.m))];
+  return models.map(m=>{
+    const rs=S.results.filter(r=>r.m===m),ok=rs.filter(r=>r.status==='ok');
+    const stab=[],fid=[];
+    for(const ph of S.photos){
+      const runs=ok.filter(r=>r.p===ph.id).map(r=>notes(r.abc));
+      for(let a=0;a<runs.length;a++)for(let b=a+1;b<runs.length;b++)stab.push(sim(runs[a],runs[b]));
+      if(S.refs[ph.id]){const ref=notes(S.refs[ph.id]);for(const r of ok.filter(r=>r.p===ph.id))fid.push(sim(notes(r.abc),ref))}
+    }
+    const costs=ok.map(r=>r.cost).filter(v=>typeof v==='number');
+    return{m,total:rs.length,ok:ok.length,valid:ok.filter(r=>r.check&&r.check.ok).length,
+      warn:mean(ok.map(r=>r.check?r.check.warn:0)),lat:mean(ok.map(r=>r.ms/1000)),
+      cost:mean(costs),costTot:rs.reduce((a,r)=>a+(r.cost||0),0),stab:mean(stab),fid:mean(fid)};
+  });
+}
+function renderSummary(){
+  if(!S.results.length)return;
+  const st=stats();
+  $('#summary').innerHTML=`<table class="stack"><thead><tr><th>Modèle</th><th class="n">Réponses</th><th class="n">ABC lisible</th><th class="n">Avert. moy.</th><th class="n">Latence moy.</th><th class="n">Coût / photo</th><th class="n">Coût total</th><th class="n">Stabilité</th><th class="n">Fidélité</th></tr></thead><tbody>${
+    st.map(s=>`<tr><td data-l="Modèle">${esc(s.m)}</td><td class="n" data-l="Réponses">${s.ok}/${s.total}</td><td class="n" data-l="ABC lisible">${pct(s.total?s.valid/s.total:null)}</td><td class="n" data-l="Avert. moy.">${s.warn==null?'–':s.warn.toFixed(1)}</td><td class="n" data-l="Latence moy.">${s.lat==null?'–':s.lat.toFixed(1)+' s'}</td><td class="n" data-l="Coût / photo">${fmtUsd(s.cost)}</td><td class="n" data-l="Coût total">${fmtUsd(s.costTot)}</td><td class="n" data-l="Stabilité">${pct(s.stab)}</td><td class="n" data-l="Fidélité">${pct(s.fid)}</td></tr>`).join('')
+  }</tbody></table>`;
+  $('#detail').innerHTML=`<table class="stack"><thead><tr><th>Essai</th><th>Photo</th><th>Modèle</th><th>Statut</th><th class="n">Durée</th><th class="n">Jetons in/out</th><th class="n">Coût</th><th>Remarque</th></tr></thead><tbody>${
+    S.results.map(r=>`<tr><td data-l="Essai">${r.t}</td><td data-l="Photo">${esc(photoLabel(r.p))}</td><td data-l="Modèle">${esc(r.m)}</td><td data-l="Statut" class="${r.status==='ok'?'ok':'bad'}">${esc(r.status)}</td><td class="n" data-l="Durée">${r.ms?(r.ms/1000).toFixed(1)+' s':'–'}</td><td class="n" data-l="Jetons">${r.inTok??'–'}/${r.outTok??'–'}</td><td class="n" data-l="Coût">${fmtUsd(r.cost)}</td><td data-l="Remarque">${esc(r.err||(r.check&&!r.check.ok?'ABC non rendu':r.check&&r.check.warn?r.check.warn+' avertissement(s)':''))}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+function exportObj(){
+  return{date:new Date().toISOString(),params:P&&{...P},photos:S.photos.map((p,i)=>({id:p.id,label:'Photo '+(i+1),fichier:p.name,rotation:p.rot})),
+    synthese:stats(),references:S.refs,resultats:S.results.map(r=>({essai:r.t,photo:photoLabel(r.p),modele:r.m,statut:r.status,erreur:r.err,duree_s:r.ms&&+(r.ms/1000).toFixed(2),
+      jetons_entree:r.inTok,jetons_sortie:r.outTok,cout:r.cost,abc_lisible:r.check&&r.check.ok,avertissements:r.check&&r.check.warn,abc:r.abc,abc_corrige:r.edit!==r.abc?r.edit:undefined,brut:r.raw}))};
+}
+function csv(){
+  const h=['modele','reponses','total','abc_lisible','avert_moy','latence_s','cout_photo','cout_total','stabilite','fidelite'];
+  return[h.join(';'),...stats().map(s=>[s.m,s.ok,s.total,s.total?(s.valid/s.total).toFixed(3):'',s.warn??'',s.lat?.toFixed(2)??'',s.cost??'',s.costTot,s.stab?.toFixed(3)??'',s.fid?.toFixed(3)??''].join(';'))].join('\n');
+}
+async function copy(t){try{await navigator.clipboard.writeText(t);$('#expMsg').textContent='Copié.'}catch(e){$('#expMsg').textContent='Copie refusée par le navigateur.'}}
+$('#copyJson').onclick=()=>copy(JSON.stringify(exportObj(),null,2));
+$('#copyCsv').onclick=()=>copy(csv());
+$('#dlJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(exportObj(),null,2)],{type:'application/json'}));a.download='resultats-abc.json';a.click()};
+
+/* ---------- Comparaison visuelle ---------- */
+let refTimer=null;
+function renderCmp(){
+  if(!S.results.length||!S.photos.length){$('#cards').innerHTML='<p class="small">Lancez un test pour comparer les réponses.</p>';return}
+  if(!S.photos.some(p=>p.id===S.cmp.p))S.cmp.p=S.photos[0].id;
+  $('#cmpPhoto').innerHTML=S.photos.map((p,i)=>`<option value="${p.id}" ${p.id===S.cmp.p?'selected':''}>Photo ${i+1}</option>`).join('');
+  $('#attempts').innerHTML=Array.from({length:S.tries},(_,i)=>`<button data-t="${i+1}" aria-selected="${S.cmp.t===i+1}">${i+1}</button>`).join('');
+  const ph=S.photos.find(p=>p.id===S.cmp.p);$('#cmpImg').src=ph.prepUrl||ph.url;
+  $('#refTa').value=S.refs[ph.id]||'';renderScore($('#refScore'),S.refs[ph.id]);
+  const ref=S.refs[ph.id]?notes(S.refs[ph.id]):null;
+  const rs=S.sel.map(m=>S.results.find(r=>r.t===S.cmp.t&&r.p===S.cmp.p&&r.m===m)).filter(Boolean);
+  $('#cards').innerHTML=rs.map((r,i)=>`<div class="mcard"><h3>${esc(r.m)}</h3>
+    <div class="small"><span class="${r.status==='ok'?'ok':'bad'}">${esc(r.status)}</span> · ${r.ms?(r.ms/1000).toFixed(1)+' s':'–'} · ${fmtUsd(r.cost)}${r.check?' · '+r.check.warn+' avert.':''}<span data-fid="${i}">${ref&&r.status==='ok'?' · fidélité '+pct(sim(notes(r.edit),ref)):''}</span></div>
+    ${r.err?`<div class="small bad">${esc(r.err)}</div>`:''}
+    <div class="score" data-sc="${i}"></div>
+    <textarea data-ta="${i}" spellcheck="false" rows="8"></textarea>
+    <div class="row"><button data-act="render" data-i="${i}">Rendre</button><button data-act="reset" data-i="${i}">Original</button><button data-act="ref" data-i="${i}">Prendre comme référence</button></div></div>`).join('');
+  rs.forEach((r,i)=>{const ta=document.querySelector(`[data-ta="${i}"]`);ta.value=r.edit||r.raw||'';ta._r=r;renderScore(document.querySelector(`[data-sc="${i}"]`),r.edit)});
+  $('#cards')._rs=rs;
+}
+function updFid(i,r){
+  const el=document.querySelector(`[data-fid="${i}"]`),ref=S.refs[S.cmp.p];
+  if(el)el.textContent=ref?' · fidélité '+pct(sim(notes(r.edit),notes(ref))):'';
+}
+$('#cards').oninput=e=>{
+  const i=e.target.dataset.ta;if(i==null)return;const r=e.target._r;r.edit=e.target.value;saveRun();
+  clearTimeout(e.target._t);e.target._t=setTimeout(()=>{renderScore(document.querySelector(`[data-sc="${i}"]`),r.edit);updFid(i,r)},400);
+};
+$('#cards').onclick=e=>{
+  const act=e.target.dataset.act,i=e.target.dataset.i;if(!act)return;
+  const r=$('#cards')._rs[i],ta=document.querySelector(`[data-ta="${i}"]`);
+  if(act==='reset'){r.edit=r.abc||'';ta.value=r.edit||r.raw||'';saveRun()}
+  if(act==='ref'){S.refs[S.cmp.p]=r.edit;saveRun();renderCmp();return}
+  renderScore(document.querySelector(`[data-sc="${i}"]`),r.edit);updFid(i,r);
+};
+$('#refTa').oninput=()=>{clearTimeout(refTimer);refTimer=setTimeout(()=>{const v=$('#refTa').value;if(v.trim())S.refs[S.cmp.p]=v;else delete S.refs[S.cmp.p];saveRun();
+  renderScore($('#refScore'),v);($('#cards')._rs||[]).forEach((r,i)=>updFid(i,r))},400)};
+$('#cmpPhoto').onchange=e=>{S.cmp.p=e.target.value;saveCmp();renderCmp()};
+$('#attempts').onclick=e=>{const t=+e.target.dataset.t;if(t){S.cmp.t=t;saveCmp();renderCmp()}};
+const stepT=d=>{if(!S.tries)return;S.cmp.t=((S.cmp.t-1+d+S.tries)%S.tries)+1;saveCmp();renderCmp()};
+$('#prevT').onclick=()=>stepT(-1);$('#nextT').onclick=()=>stepT(1);
+document.addEventListener('keydown',e=>{if($('#v-cmp').hidden||/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==='ArrowLeft')stepT(-1);if(e.key==='ArrowRight')stepT(1)});
+
+/* ---------- Effacement ---------- */
+async function clearRun(){
+  for(const p of S.photos)URL.revokeObjectURL(p.url);
+  S.photos=[];S.results=[];S.refs={};S.tries=0;S.cmp={p:null,t:1};
+  await db.del('photos');await db.del('run');saveCmp();
+  renderPhotos();$('#summary').innerHTML='<p class="small">Lancez un test pour voir les résultats.</p>';$('#detail').innerHTML='';$('#barIn').style.width='0';
+}
+$('#clearRun').onclick=async()=>{if(!confirm('Effacer les photos, réponses, corrections et références ?'))return;await clearRun();$('#dataMsg').textContent='Photos et résultats effacés.'};
+$('#clearAll').onclick=async()=>{
+  if(!confirm('Tout effacer, clé et réglages compris ?'))return;
+  await clearRun();await db.del('models');
+  try{for(const k of Object.keys(localStorage))if(k.startsWith('abcbench.'))localStorage.removeItem(k)}catch(e){}
+  $('#key').value='';$('#remember').checked=false;S.sel=[];S.models=[];renderSel();renderModels();
+  $('#dataMsg').textContent='Tout a été effacé. Rechargez la page pour revenir aux réglages par défaut.';
+};
+
+/* ---------- Restauration ---------- */
+(async()=>{
+  renderSel();
+  const m=await db.get('models');
+  if(m&&m.list){S.models=m.list;$('#mStatus').textContent=m.list.length+' modèles (liste enregistrée le '+new Date(m.at).toLocaleDateString('fr-FR')+').';renderModels()}
+  const ph=await db.get('photos');
+  if(ph&&ph.length){S.photos=ph.filter(p=>p.file).map(p=>({...p,url:URL.createObjectURL(p.file)}));renderPhotos()}
+  const run=await db.get('run');
+  if(run&&run.results&&run.results.length){
+    S.results=run.results;S.refs=run.refs||{};S.tries=run.tries||1;P=run.P||null;
+    for(const r of S.results)if(r.status==='attente'||r.status==='en cours'){r.status='erreur';r.err='Interrompu'}
+    if(S.cmp.t>S.tries)S.cmp.t=1;
+    setStatus('Résultats précédents restaurés ('+S.results.length+' appels).');
+    renderSummary();
+  }
+})();
+}
+</script>
+</body>
+</html>
