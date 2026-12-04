@@ -484,14 +484,14 @@ function stats(){
     const costs=ok.map(r=>r.cost).filter(v=>typeof v==='number');
     return{m,total:rs.length,ok:ok.length,valid:ok.filter(r=>r.check&&r.check.ok).length,
       warn:mean(ok.map(r=>r.check?r.check.warn:0)),lat:mean(ok.map(r=>r.ms/1000)),
-      cost:mean(costs),costTot:rs.reduce((a,r)=>a+(r.cost||0),0),stab:mean(stab),fid:mean(fid)};
+      cost:mean(costs),costTot:rs.reduce((a,r)=>a+(r.cost||0),0),stab:mean(stab),fid:mean(fid),err:(rs.filter(r=>r.err).map(r=>r.err).pop()||'')};
   });
 }
 function renderSummary(){
   if(!S.results.length)return;
   const st=stats();
-  $('#summary').innerHTML=`<table class="stack"><thead><tr><th>Modèle</th><th class="n">Réponses</th><th class="n">ABC lisible</th><th class="n">Avert. moy.</th><th class="n">Latence moy.</th><th class="n">Coût / photo</th><th class="n">Coût total</th><th class="n">Stabilité</th><th class="n">Fidélité</th></tr></thead><tbody>${
-    st.map(s=>`<tr><td data-l="Modèle">${esc(s.m)}</td><td class="n" data-l="Réponses">${s.ok}/${s.total}</td><td class="n" data-l="ABC lisible">${pct(s.total?s.valid/s.total:null)}</td><td class="n" data-l="Avert. moy.">${s.warn==null?'–':s.warn.toFixed(1)}</td><td class="n" data-l="Latence moy.">${s.lat==null?'–':s.lat.toFixed(1)+' s'}</td><td class="n" data-l="Coût / photo">${fmtUsd(s.cost)}</td><td class="n" data-l="Coût total">${fmtUsd(s.costTot)}</td><td class="n" data-l="Stabilité">${pct(s.stab)}</td><td class="n" data-l="Fidélité">${pct(s.fid)}</td></tr>`).join('')
+  $('#summary').innerHTML=`<table class="stack"><thead><tr><th>Modèle</th><th class="n">Réponses</th><th class="n">ABC lisible</th><th class="n">Avert. moy.</th><th class="n">Latence moy.</th><th class="n">Coût / photo</th><th class="n">Coût total</th><th class="n">Stabilité</th><th class="n">Fidélité</th><th>Dernière erreur</th></tr></thead><tbody>${
+    st.map(s=>`<tr><td data-l="Modèle">${esc(s.m)}</td><td class="n" data-l="Réponses">${s.ok}/${s.total}</td><td class="n" data-l="ABC lisible">${pct(s.total?s.valid/s.total:null)}</td><td class="n" data-l="Avert. moy.">${s.warn==null?'–':s.warn.toFixed(1)}</td><td class="n" data-l="Latence moy.">${s.lat==null?'–':s.lat.toFixed(1)+' s'}</td><td class="n" data-l="Coût / photo">${fmtUsd(s.cost)}</td><td class="n" data-l="Coût total">${fmtUsd(s.costTot)}</td><td class="n" data-l="Stabilité">${pct(s.stab)}</td><td class="n" data-l="Fidélité">${pct(s.fid)}</td><td data-l="Dernière erreur" class="bad">${esc(s.err)}</td></tr>`).join('')
   }</tbody></table>`;
   $('#detail').innerHTML=`<table class="stack"><thead><tr><th>Essai</th><th>Photo</th><th>Modèle</th><th>Statut</th><th class="n">Durée</th><th class="n">Jetons in/out</th><th class="n">Coût</th><th>Remarque</th></tr></thead><tbody>${
     S.results.map(r=>`<tr><td data-l="Essai">${r.t}</td><td data-l="Photo">${esc(photoLabel(r.p))}</td><td data-l="Modèle">${esc(r.m)}</td><td data-l="Statut" class="${r.status==='ok'?'ok':'bad'}">${esc(r.status)}</td><td class="n" data-l="Durée">${r.ms?(r.ms/1000).toFixed(1)+' s':'–'}</td><td class="n" data-l="Jetons">${r.inTok??'–'}/${r.outTok??'–'}</td><td class="n" data-l="Coût">${fmtUsd(r.cost)}</td><td data-l="Remarque">${esc(r.err||(r.check&&!r.check.ok?'ABC non rendu':r.check&&r.check.warn?r.check.warn+' avertissement(s)':''))}</td></tr>`).join('')
