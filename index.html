@@ -31,6 +31,10 @@ label.f{display:block;font-size:13px;color:var(--mute)}
 #modelList label{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--line);align-items:flex-start}
 .tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:2px 4px 0 0;color:var(--mute)}
 .tag.st{border-color:var(--acc);color:var(--acc)}
+.fs{border:1px solid var(--line);border-radius:8px;margin:10px 0 0;padding:8px 10px}
+.fs legend{font-size:14px;font-weight:600;padding:0 4px}
+.provs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:2px 10px;margin-top:6px;max-height:200px;overflow:auto}
+.provs label{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
 .chip button{min-height:28px;padding:0 8px;border:0}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px}
@@ -80,14 +84,24 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <div class="row"><button id="loadModels">Charger les modèles qui acceptent les images</button><span id="mStatus" class="small"></span></div>
     <input id="filter" placeholder="Rechercher (ex. claude, gemini, gpt, qwen)" style="margin-top:8px">
     <div class="grid" style="margin-top:8px">
-      <div><label class="f" for="fProv">Fournisseur</label><select id="fProv"><option value="">Tous</option></select></div>
       <div><label class="f" for="fCost">Coût estimé max par photo ($)</label><input id="fCost" type="number" step="0.001" min="0" placeholder="sans limite"></div>
       <div><label class="f" for="fAge">Sortis depuis</label><select id="fAge"><option value="">Toutes dates</option><option value="3">moins de 3 mois</option><option value="6">moins de 6 mois</option><option value="12">moins de 12 mois</option></select></div>
       <div><label class="f" for="fAA">Indice général AA min.</label><input id="fAA" type="number" min="0" max="100" placeholder="aucun"></div>
       <div><label class="f" for="fSort">Tri</label><select id="fSort"><option value="cost">Coût estimé croissant</option><option value="date">Plus récents d'abord</option><option value="aa">Indice AA décroissant</option><option value="study">Score de l'étude (NED)</option><option value="name">Nom</option></select></div>
     </div>
+    <fieldset class="fs"><legend>Spécialisation <span class="small">(plusieurs choix = l'un ou l'autre ; aucun = tous)</span></legend>
+      <div class="row">
+        <label><input type="checkbox" data-cat="study"> Évalués sur la lecture de partitions (OmniScore-Bench)</label>
+        <label><input type="checkbox" data-cat="vision"> Spécialisés vision / documents</label>
+        <label><input type="checkbox" data-cat="general"> Généralistes</label>
+      </div>
+      <p class="small">« Vision / documents » : modèles dont le nom ou la description OpenRouter indique une spécialisation image, vision-langage, OCR ou analyse de documents. Aucun modèle spécialisé dans les partitions n'est proposé sur OpenRouter.</p>
+    </fieldset>
+    <fieldset class="fs"><legend>Fournisseurs <span class="small" id="provCount"></span></legend>
+      <div class="row"><button type="button" id="provAll">Tous</button><button type="button" id="provNone">Aucun</button></div>
+      <div id="provList" class="provs"></div>
+    </fieldset>
     <div class="row" style="margin-top:8px">
-      <label><input type="checkbox" id="fStudy"> Évalués dans OmniScore-Bench</label>
       <label><input type="checkbox" id="fVariants" checked> Masquer variantes (:batch, :tee, alias ~)</label>
       <label><input type="checkbox" id="fNoReason"> Exclure raisonnement obligatoire</label>
       <label><input type="checkbox" id="fFree"> Gratuits seulement</label>
@@ -243,35 +257,51 @@ async function loadModels(){
   try{
     const r=await fetch('https://openrouter.ai/api/v1/models?input_modalities=image');
     const j=await r.json();
-    S.models=(j.data||[]).filter(m=>{const im=m.architecture&&m.architecture.input_modalities;return !im||im.includes('image')}).map(m=>{
+    S.models=(j.data||[]).filter(m=>{const a=m.architecture||{},im=a.input_modalities,om=a.output_modalities;return(!im||im.includes('image'))&&(!om||om.includes('text'))}).map(m=>{
       const pr=m.pricing||{},aa=m.benchmarks&&m.benchmarks.artificial_analysis;
-      return{id:m.id,name:m.name||m.id,prov:m.id.replace(/^~/,'').split('/')[0],pin:+pr.prompt||0,pout:+pr.completion||0,pimg:+pr.image||0,
+      const vision=VISION_NAME.test(m.id+' '+(m.name||''))||VISION_DESC.test(m.description||'');
+      return{id:m.id,name:m.name||m.id,prov:m.id.replace(/^~/,'').split('/')[0],vision,pin:+pr.prompt||0,pout:+pr.completion||0,pimg:+pr.image||0,
         created:m.created||0,exp:m.expiration_date||null,open:!!m.is_open_weight,aa:aa&&aa.intelligence_index!=null?aa.intelligence_index:null,
         reasonMand:!!(m.reasoning&&m.reasoning.mandatory),reasoning:(m.supported_parameters||[]).includes('reasoning'),
         variant:m.id.startsWith('~')||/:(batch|tee)$/.test(m.id),free:/:free$/.test(m.id)||(+pr.prompt===0&&+pr.completion===0)};
     });
     $('#mStatus').textContent=S.models.length+' modèles. Prix d\'OpenRouter au '+new Date().toLocaleDateString('fr-FR')+'.';
-    db.set('models2',{at:Date.now(),list:S.models});
+    db.set('models3',{at:Date.now(),list:S.models});
     fillProviders();renderModels();
   }catch(e){$('#mStatus').textContent='Échec du chargement : '+e.message}
 }
-const fIds=['fProv','fCost','fAge','fAA','fSort','fStudy','fVariants','fNoReason','fFree','fOpen','estIn','estOut'];
+/* Heuristique de spécialisation, tirée du nom et de la description OpenRouter. */
+const VISION_NAME=/(^|[-\/\s])vl\b|vision|omni|ocr/i;
+const VISION_DESC=/vision[- ]language|\bOCR\b|optical character|document (understanding|parsing|analysis)|visual (understanding|reasoning|grounding)|image understanding/i;
+const fIds=['fCost','fAge','fAA','fSort','fVariants','fNoReason','fFree','fOpen','estIn','estOut'];
 const savedF=store.get('filters',{});
+let provSel=new Set(savedF.provs||[]),catSel=new Set(savedF.cats||[]);
 for(const id of fIds){const el=$('#'+id);if(savedF[id]!==undefined){if(el.type==='checkbox')el.checked=savedF[id];else el.value=savedF[id]}
   el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{saveFilters();renderModels()})}
-function saveFilters(){const o={};for(const id of fIds){const el=$('#'+id);o[id]=el.type==='checkbox'?el.checked:el.value}store.set('filters',o)}
+for(const c of document.querySelectorAll('[data-cat]')){c.checked=catSel.has(c.dataset.cat);
+  c.onchange=()=>{c.checked?catSel.add(c.dataset.cat):catSel.delete(c.dataset.cat);saveFilters();renderModels()}}
+function saveFilters(){const o={provs:[...provSel],cats:[...catSel]};for(const id of fIds){const el=$('#'+id);o[id]=el.type==='checkbox'?el.checked:el.value}store.set('filters',o)}
 function fillProviders(){
-  const cur=savedF.fProv||$('#fProv').value,ps=[...new Set(S.models.map(m=>m.prov))].sort();
-  $('#fProv').innerHTML='<option value="">Tous</option>'+ps.map(p=>`<option ${p===cur?'selected':''}>${esc(p)}</option>`).join('');
+  const cnt={};for(const m of S.models)if(!m.variant)cnt[m.prov]=(cnt[m.prov]||0)+1;
+  const ps=Object.keys(cnt).sort();
+  $('#provList').innerHTML=ps.map(p=>`<label><input type="checkbox" data-prov="${esc(p)}" ${provSel.has(p)?'checked':''}> ${esc(p)} <span class="small">(${cnt[p]})</span></label>`).join('');
+  $('#provCount').textContent=provSel.size?'('+provSel.size+' sélectionné'+(provSel.size>1?'s':'')+')':'(tous)';
+}
+$('#provList').onchange=e=>{const p=e.target.dataset.prov;if(!p)return;e.target.checked?provSel.add(p):provSel.delete(p);saveFilters();fillProviders();renderModels()};
+$('#provAll').onclick=()=>{provSel=new Set();saveFilters();fillProviders();renderModels()};
+$('#provNone').onclick=()=>{provSel=new Set(['__aucun__']);saveFilters();fillProviders();renderModels()};
+function catOk(m){
+  if(!catSel.size)return true;
+  return(catSel.has('study')&&!!STUDY[m.id])||(catSel.has('vision')&&m.vision)||(catSel.has('general')&&!m.vision&&!STUDY[m.id]);
 }
 const estCost=m=>m.pin*(+$('#estIn').value||0)+m.pout*(+$('#estOut').value||0);
 function measured(id){const c=S.results.filter(r=>r.m===id&&typeof r.cost==='number').map(r=>r.cost);return c.length?mean(c):null}
 function renderModels(){
-  const f=$('#filter').value.trim().toLowerCase(),prov=$('#fProv').value,maxC=parseFloat($('#fCost').value),age=+$('#fAge').value,minAA=parseFloat($('#fAA').value);
+  const f=$('#filter').value.trim().toLowerCase(),maxC=parseFloat($('#fCost').value),age=+$('#fAge').value,minAA=parseFloat($('#fAA').value);
   const now=Date.now()/1000;
-  let list=S.models.filter(m=>(!f||m.id.toLowerCase().includes(f)||m.name.toLowerCase().includes(f))&&(!prov||m.prov===prov)
+  let list=S.models.filter(m=>(!f||m.id.toLowerCase().includes(f)||m.name.toLowerCase().includes(f))&&(!provSel.size||provSel.has(m.prov))&&catOk(m)
     &&(isNaN(maxC)||estCost(m)<=maxC)&&(!age||m.created>=now-age*30.4*86400)&&(isNaN(minAA)||(m.aa!=null&&m.aa>=minAA))
-    &&(!$('#fStudy').checked||STUDY[m.id])&&(!$('#fVariants').checked||!m.variant)&&(!$('#fNoReason').checked||!m.reasonMand)
+    &&(!$('#fVariants').checked||!m.variant)&&(!$('#fNoReason').checked||!m.reasonMand)
     &&(!$('#fFree').checked||m.free)&&(!$('#fOpen').checked||m.open));
   const sk=$('#fSort').value,ned=m=>STUDY[m.id]&&STUDY[m.id].ned!=null?STUDY[m.id].ned:999;
   list.sort(sk==='date'?(a,b)=>b.created-a.created:sk==='aa'?(a,b)=>(b.aa??-1)-(a.aa??-1):sk==='study'?(a,b)=>ned(a)-ned(b)||(STUDY[b.id]?1:0)-(STUDY[a.id]?1:0):sk==='name'?(a,b)=>a.name.localeCompare(b.name):(a,b)=>estCost(a)-estCost(b));
@@ -280,7 +310,7 @@ function renderModels(){
     const st=STUDY[m.id],mc=measured(m.id),d=m.created?new Date(m.created*1000).toLocaleDateString('fr-FR',{month:'short',year:'numeric'}):'';
     return`<label><input type="checkbox" data-id="${esc(m.id)}" ${S.sel.includes(m.id)?'checked':''}><span><b>${esc(m.name)}</b><br>
     <span class="small">${esc(m.id)} · estimé ${fmtUsd(estCost(m))}/photo${mc!=null?' · <b>mesuré '+fmtUsd(mc)+'/photo</b>':''} · entrée ${perM(m.pin)} · sortie ${perM(m.pout)}${d?' · '+d:''}</span><br>
-    ${st?`<span class="tag st">OmniScore-Bench${st.ned!=null?' · NED '+st.ned:''}</span>`:''}${m.aa!=null?`<span class="tag">AA ${m.aa}</span>`:''}${m.reasonMand?'<span class="tag">raisonnement obligatoire</span>':''}${m.open?'<span class="tag">poids ouverts</span>':''}${m.free?'<span class="tag">gratuit</span>':''}${m.exp?`<span class="tag">retiré le ${esc(new Date(m.exp).toLocaleDateString('fr-FR'))}</span>`:''}</span></label>`}).join('')
+    ${st?`<span class="tag st">OmniScore-Bench${st.ned!=null?' · NED '+st.ned:''}</span>`:''}${m.vision?'<span class="tag st">vision / documents</span>':''}${m.aa!=null?`<span class="tag">AA ${m.aa}</span>`:''}${m.reasonMand?'<span class="tag">raisonnement obligatoire</span>':''}${m.open?'<span class="tag">poids ouverts</span>':''}${m.free?'<span class="tag">gratuit</span>':''}${m.exp?`<span class="tag">retiré le ${esc(new Date(m.exp).toLocaleDateString('fr-FR'))}</span>`:''}</span></label>`}).join('')
     ||`<p class="small" style="padding:8px">${S.models.length?'Aucun modèle ne correspond aux filtres.':'Chargez la liste des modèles.'}</p>`;
 }
 $('#modelList').onchange=e=>{const id=e.target.dataset.id;if(!id)return;toggle(id,e.target.checked)};
@@ -498,7 +528,7 @@ async function clearRun(){
 $('#clearRun').onclick=async()=>{if(!confirm('Effacer les photos, réponses, corrections et références ?'))return;await clearRun();$('#dataMsg').textContent='Photos et résultats effacés.'};
 $('#clearAll').onclick=async()=>{
   if(!confirm('Tout effacer, clé et réglages compris ?'))return;
-  await clearRun();await db.del('models');await db.del('models2');
+  await clearRun();await db.del('models');await db.del('models2');await db.del('models3');
   try{for(const k of Object.keys(localStorage))if(k.startsWith('abcbench.'))localStorage.removeItem(k)}catch(e){}
   $('#key').value='';$('#remember').checked=false;S.sel=[];S.models=[];renderSel();renderModels();
   $('#dataMsg').textContent='Tout a été effacé. Rechargez la page pour revenir aux réglages par défaut.';
@@ -507,8 +537,8 @@ $('#clearAll').onclick=async()=>{
 /* ---------- Restauration ---------- */
 (async()=>{
   renderSel();
-  db.del('models');
-  const m=await db.get('models2');
+  db.del('models');db.del('models2');
+  const m=await db.get('models3');
   if(m&&m.list){S.models=m.list;$('#mStatus').textContent=m.list.length+' modèles (liste et prix du '+new Date(m.at).toLocaleDateString('fr-FR')+'). Rechargez pour actualiser.';fillProviders()}
   renderModels();
   const ph=await db.get('photos');
