@@ -29,6 +29,8 @@ label.f{display:block;font-size:13px;color:var(--mute)}
 .small{font-size:13px;color:var(--mute)}
 #modelList{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 #modelList label{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--line);align-items:flex-start}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:2px 4px 0 0;color:var(--mute)}
+.tag.st{border-color:var(--acc);color:var(--acc)}
 .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
 .chip button{min-height:28px;padding:0 8px;border:0}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px}
@@ -76,7 +78,30 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="card">
     <h2>Modèles à comparer</h2>
     <div class="row"><button id="loadModels">Charger les modèles qui acceptent les images</button><span id="mStatus" class="small"></span></div>
-    <input id="filter" placeholder="Filtrer (ex. claude, gemini, gpt, qwen)" style="margin-top:8px">
+    <input id="filter" placeholder="Rechercher (ex. claude, gemini, gpt, qwen)" style="margin-top:8px">
+    <div class="grid" style="margin-top:8px">
+      <div><label class="f" for="fProv">Fournisseur</label><select id="fProv"><option value="">Tous</option></select></div>
+      <div><label class="f" for="fCost">Coût estimé max par photo ($)</label><input id="fCost" type="number" step="0.001" min="0" placeholder="sans limite"></div>
+      <div><label class="f" for="fAge">Sortis depuis</label><select id="fAge"><option value="">Toutes dates</option><option value="3">moins de 3 mois</option><option value="6">moins de 6 mois</option><option value="12">moins de 12 mois</option></select></div>
+      <div><label class="f" for="fAA">Indice général AA min.</label><input id="fAA" type="number" min="0" max="100" placeholder="aucun"></div>
+      <div><label class="f" for="fSort">Tri</label><select id="fSort"><option value="cost">Coût estimé croissant</option><option value="date">Plus récents d'abord</option><option value="aa">Indice AA décroissant</option><option value="study">Score de l'étude (NED)</option><option value="name">Nom</option></select></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" id="fStudy"> Évalués dans OmniScore-Bench</label>
+      <label><input type="checkbox" id="fVariants" checked> Masquer variantes (:batch, :tee, alias ~)</label>
+      <label><input type="checkbox" id="fNoReason"> Exclure raisonnement obligatoire</label>
+      <label><input type="checkbox" id="fFree"> Gratuits seulement</label>
+      <label><input type="checkbox" id="fOpen"> Poids ouverts seulement</label>
+    </div>
+    <details style="margin-top:8px"><summary class="small">Hypothèses du coût estimé</summary>
+      <div class="grid" style="margin-top:6px">
+        <div><label class="f" for="estIn">Jetons d'entrée par photo (consigne + image)</label><input id="estIn" type="number" min="100" value="2500"></div>
+        <div><label class="f" for="estOut">Jetons de sortie par photo (ABC + raisonnement)</label><input id="estOut" type="number" min="100" value="2000"></div>
+      </div>
+      <p class="small">Estimation = prix d'entrée × jetons d'entrée + prix de sortie × jetons de sortie. Le nombre de jetons d'une image varie selon le modèle. Après un test, le coût réel mesuré s'affiche à côté de chaque modèle testé.</p>
+    </details>
+    <p class="small" id="studyNote">OmniScore-Bench (arXiv 2611.17870, nov. 2026) a évalué 12 modèles sur la lecture de partitions. Le NED indiqué est sa distance d'édition sur des extraits monophoniques : plus bas, c'est mieux. L'étude n'a pas testé de photos. L'indice AA est un indice général d'Artificial Analysis, sans lien direct avec la lecture de partitions.</p>
+    <div class="row small" id="mCount"></div>
     <div id="modelList"></div>
     <div class="row" style="margin-top:8px"><input id="manual" placeholder="Ou saisir un identifiant, ex. fournisseur/modele" style="flex:1 1 220px"><button id="addModel">Ajouter</button></div>
     <div id="selected" class="row" style="margin-top:10px"></div>
@@ -97,6 +122,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <div><label class="f" for="maxSide">Taille max de l'image (px)</label><input id="maxSide" type="number" min="512" max="4096" value="1600"></div>
       <div><label class="f" for="quality">Qualité JPEG (0-1)</label><input id="quality" type="number" step="0.05" min="0.3" max="1" value="0.85"></div>
       <div><label class="f" for="timeout">Délai max par requête (s)</label><input id="timeout" type="number" min="10" value="180"></div>
+      <div><label class="f" for="effort">Effort de raisonnement</label><select id="effort"><option value="">Défaut du modèle</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></div>
     </div>
     <label class="f" for="prompt" style="margin-top:10px">Consigne envoyée au modèle</label>
     <textarea id="prompt" rows="12"></textarea>
@@ -193,7 +219,7 @@ $('#remember').onchange=()=>store.set('key',$('#remember').checked?$('#key').val
 $('#key').oninput=()=>{if($('#remember').checked)store.set('key',$('#key').value.trim())};
 $('#prompt').value=store.get('prompt',DEFAULT_PROMPT);
 $('#resetPrompt').onclick=()=>{$('#prompt').value=DEFAULT_PROMPT;store.set('prompt',DEFAULT_PROMPT)};
-const numIds=['tries','temp','maxTok','conc','maxSide','quality','timeout'];
+const numIds=['tries','temp','maxTok','conc','maxSide','quality','timeout','effort'];
 const savedP=store.get('params',{});
 for(const id of numIds)if(savedP[id]!==undefined)$('#'+id).value=savedP[id];
 const saveParams=()=>{const o={};for(const id of numIds)o[id]=$('#'+id).value;store.set('params',o);store.set('prompt',$('#prompt').value)};
@@ -204,26 +230,58 @@ function params(){
   saveParams();
   const n=(id,d,lo,hi)=>{const v=parseFloat($('#'+id).value);return isNaN(v)?d:Math.min(hi,Math.max(lo,v))};
   return{tries:Math.round(n('tries',3,1,20)),temp:$('#temp').value===''?null:n('temp',0,0,2),maxTok:Math.round(n('maxTok',4000,256,64000)),
-    conc:Math.round(n('conc',4,1,16)),maxSide:Math.round(n('maxSide',1600,512,4096)),quality:n('quality',.85,.3,1),timeout:n('timeout',180,10,1200),prompt:$('#prompt').value};
+    conc:Math.round(n('conc',4,1,16)),maxSide:Math.round(n('maxSide',1600,512,4096)),quality:n('quality',.85,.3,1),timeout:n('timeout',180,10,1200),
+    effort:$('#effort').value||null,prompt:$('#prompt').value};
 }
 
+/* Modèles évalués dans OmniScore-Bench (arXiv 2611.17870). ned = NED corpus, extraits monophoniques (T4.1), quand l'article le donne. */
+const STUDY={'deepseek/deepseek-v4.1-flash':{},'qwen/qwen3.7-plus':{},'qwen/qwen3.8-max-0902':{},'moonshotai/kimi-k3':{},'moonshotai/kimi-k3.1-pro':{},
+  'z-ai/glm-5.3-flash':{},'anthropic/claude-fable-5.1':{},'anthropic/claude-opus-5.5':{ned:46.3},'google/gemini-3.8-flash':{},'google/gemini-4-argon':{},
+  'openai/gpt-6.1-sol':{ned:28.0},'openai/gpt-6-astra':{ned:23.5}};
 async function loadModels(){
   $('#mStatus').textContent='Chargement…';
   try{
     const r=await fetch('https://openrouter.ai/api/v1/models?input_modalities=image');
     const j=await r.json();
-    S.models=(j.data||[]).filter(m=>{const im=m.architecture&&m.architecture.input_modalities;return !im||im.includes('image')})
-      .map(m=>({id:m.id,name:m.name||m.id,pin:+(m.pricing&&m.pricing.prompt)||0,pout:+(m.pricing&&m.pricing.completion)||0,pimg:+(m.pricing&&m.pricing.image)||0}))
-      .sort((a,b)=>a.id.localeCompare(b.id));
-    $('#mStatus').textContent=S.models.length+' modèles. Prix indicatifs d\'OpenRouter.';
-    db.set('models',{at:Date.now(),list:S.models});
-    renderModels();
+    S.models=(j.data||[]).filter(m=>{const im=m.architecture&&m.architecture.input_modalities;return !im||im.includes('image')}).map(m=>{
+      const pr=m.pricing||{},aa=m.benchmarks&&m.benchmarks.artificial_analysis;
+      return{id:m.id,name:m.name||m.id,prov:m.id.replace(/^~/,'').split('/')[0],pin:+pr.prompt||0,pout:+pr.completion||0,pimg:+pr.image||0,
+        created:m.created||0,exp:m.expiration_date||null,open:!!m.is_open_weight,aa:aa&&aa.intelligence_index!=null?aa.intelligence_index:null,
+        reasonMand:!!(m.reasoning&&m.reasoning.mandatory),reasoning:(m.supported_parameters||[]).includes('reasoning'),
+        variant:m.id.startsWith('~')||/:(batch|tee)$/.test(m.id),free:/:free$/.test(m.id)||(+pr.prompt===0&&+pr.completion===0)};
+    });
+    $('#mStatus').textContent=S.models.length+' modèles. Prix d\'OpenRouter au '+new Date().toLocaleDateString('fr-FR')+'.';
+    db.set('models2',{at:Date.now(),list:S.models});
+    fillProviders();renderModels();
   }catch(e){$('#mStatus').textContent='Échec du chargement : '+e.message}
 }
+const fIds=['fProv','fCost','fAge','fAA','fSort','fStudy','fVariants','fNoReason','fFree','fOpen','estIn','estOut'];
+const savedF=store.get('filters',{});
+for(const id of fIds){const el=$('#'+id);if(savedF[id]!==undefined){if(el.type==='checkbox')el.checked=savedF[id];else el.value=savedF[id]}
+  el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{saveFilters();renderModels()})}
+function saveFilters(){const o={};for(const id of fIds){const el=$('#'+id);o[id]=el.type==='checkbox'?el.checked:el.value}store.set('filters',o)}
+function fillProviders(){
+  const cur=savedF.fProv||$('#fProv').value,ps=[...new Set(S.models.map(m=>m.prov))].sort();
+  $('#fProv').innerHTML='<option value="">Tous</option>'+ps.map(p=>`<option ${p===cur?'selected':''}>${esc(p)}</option>`).join('');
+}
+const estCost=m=>m.pin*(+$('#estIn').value||0)+m.pout*(+$('#estOut').value||0);
+function measured(id){const c=S.results.filter(r=>r.m===id&&typeof r.cost==='number').map(r=>r.cost);return c.length?mean(c):null}
 function renderModels(){
-  const f=$('#filter').value.trim().toLowerCase();
-  const list=S.models.filter(m=>!f||m.id.toLowerCase().includes(f)||m.name.toLowerCase().includes(f)).slice(0,250);
-  $('#modelList').innerHTML=list.map(m=>`<label><input type="checkbox" data-id="${esc(m.id)}" ${S.sel.includes(m.id)?'checked':''}><span><b>${esc(m.name)}</b><br><span class="small">${esc(m.id)} · entrée ${perM(m.pin)} · sortie ${perM(m.pout)}${m.pimg?' · image $'+m.pimg.toFixed(4):''}</span></span></label>`).join('')||'<p class="small" style="padding:8px">Aucun modèle.</p>';
+  const f=$('#filter').value.trim().toLowerCase(),prov=$('#fProv').value,maxC=parseFloat($('#fCost').value),age=+$('#fAge').value,minAA=parseFloat($('#fAA').value);
+  const now=Date.now()/1000;
+  let list=S.models.filter(m=>(!f||m.id.toLowerCase().includes(f)||m.name.toLowerCase().includes(f))&&(!prov||m.prov===prov)
+    &&(isNaN(maxC)||estCost(m)<=maxC)&&(!age||m.created>=now-age*30.4*86400)&&(isNaN(minAA)||(m.aa!=null&&m.aa>=minAA))
+    &&(!$('#fStudy').checked||STUDY[m.id])&&(!$('#fVariants').checked||!m.variant)&&(!$('#fNoReason').checked||!m.reasonMand)
+    &&(!$('#fFree').checked||m.free)&&(!$('#fOpen').checked||m.open));
+  const sk=$('#fSort').value,ned=m=>STUDY[m.id]&&STUDY[m.id].ned!=null?STUDY[m.id].ned:999;
+  list.sort(sk==='date'?(a,b)=>b.created-a.created:sk==='aa'?(a,b)=>(b.aa??-1)-(a.aa??-1):sk==='study'?(a,b)=>ned(a)-ned(b)||(STUDY[b.id]?1:0)-(STUDY[a.id]?1:0):sk==='name'?(a,b)=>a.name.localeCompare(b.name):(a,b)=>estCost(a)-estCost(b));
+  $('#mCount').textContent=S.models.length?list.length+' modèle(s) sur '+S.models.length+(list.length>250?' (250 premiers affichés)':''):'';
+  $('#modelList').innerHTML=list.slice(0,250).map(m=>{
+    const st=STUDY[m.id],mc=measured(m.id),d=m.created?new Date(m.created*1000).toLocaleDateString('fr-FR',{month:'short',year:'numeric'}):'';
+    return`<label><input type="checkbox" data-id="${esc(m.id)}" ${S.sel.includes(m.id)?'checked':''}><span><b>${esc(m.name)}</b><br>
+    <span class="small">${esc(m.id)} · estimé ${fmtUsd(estCost(m))}/photo${mc!=null?' · <b>mesuré '+fmtUsd(mc)+'/photo</b>':''} · entrée ${perM(m.pin)} · sortie ${perM(m.pout)}${d?' · '+d:''}</span><br>
+    ${st?`<span class="tag st">OmniScore-Bench${st.ned!=null?' · NED '+st.ned:''}</span>`:''}${m.aa!=null?`<span class="tag">AA ${m.aa}</span>`:''}${m.reasonMand?'<span class="tag">raisonnement obligatoire</span>':''}${m.open?'<span class="tag">poids ouverts</span>':''}${m.free?'<span class="tag">gratuit</span>':''}${m.exp?`<span class="tag">retiré le ${esc(new Date(m.exp).toLocaleDateString('fr-FR'))}</span>`:''}</span></label>`}).join('')
+    ||`<p class="small" style="padding:8px">${S.models.length?'Aucun modèle ne correspond aux filtres.':'Chargez la liste des modèles.'}</p>`;
 }
 $('#modelList').onchange=e=>{const id=e.target.dataset.id;if(!id)return;toggle(id,e.target.checked)};
 function toggle(id,on){S.sel=S.sel.filter(x=>x!==id);if(on)S.sel.push(id);store.set('sel',S.sel);renderSel()}
@@ -314,6 +372,7 @@ async function run(){
   $('#run').disabled=false;$('#stop').disabled=true;
   const cost=jobs.reduce((a,r)=>a+(r.cost||0),0);
   setStatus((ctl.signal.aborted?'Arrêté. ':'Terminé. ')+'Coût total '+fmtUsd(cost)+'.');
+  renderModels();
   show('res');
 }
 async function call(r,key){
@@ -323,6 +382,8 @@ async function call(r,key){
   try{
     const body={model:r.m,max_tokens:P.maxTok,messages:[{role:'user',content:[{type:'text',text:P.prompt},{type:'image_url',image_url:{url:ph.prepUrl}}]}]};
     if(P.temp!=null)body.temperature=P.temp;
+    const mi=S.models.find(x=>x.id===r.m);
+    if(P.effort&&(!mi||mi.reasoning))body.reasoning={effort:P.effort};
     const res=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:to.signal,
       headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await res.json().catch(()=>({}));r.ms=performance.now()-t0;
@@ -437,7 +498,7 @@ async function clearRun(){
 $('#clearRun').onclick=async()=>{if(!confirm('Effacer les photos, réponses, corrections et références ?'))return;await clearRun();$('#dataMsg').textContent='Photos et résultats effacés.'};
 $('#clearAll').onclick=async()=>{
   if(!confirm('Tout effacer, clé et réglages compris ?'))return;
-  await clearRun();await db.del('models');
+  await clearRun();await db.del('models');await db.del('models2');
   try{for(const k of Object.keys(localStorage))if(k.startsWith('abcbench.'))localStorage.removeItem(k)}catch(e){}
   $('#key').value='';$('#remember').checked=false;S.sel=[];S.models=[];renderSel();renderModels();
   $('#dataMsg').textContent='Tout a été effacé. Rechargez la page pour revenir aux réglages par défaut.';
@@ -446,8 +507,10 @@ $('#clearAll').onclick=async()=>{
 /* ---------- Restauration ---------- */
 (async()=>{
   renderSel();
-  const m=await db.get('models');
-  if(m&&m.list){S.models=m.list;$('#mStatus').textContent=m.list.length+' modèles (liste enregistrée le '+new Date(m.at).toLocaleDateString('fr-FR')+').';renderModels()}
+  db.del('models');
+  const m=await db.get('models2');
+  if(m&&m.list){S.models=m.list;$('#mStatus').textContent=m.list.length+' modèles (liste et prix du '+new Date(m.at).toLocaleDateString('fr-FR')+'). Rechargez pour actualiser.';fillProviders()}
+  renderModels();
   const ph=await db.get('photos');
   if(ph&&ph.length){S.photos=ph.filter(p=>p.file).map(p=>({...p,url:URL.createObjectURL(p.file)}));renderPhotos()}
   const run=await db.get('run');
@@ -456,7 +519,7 @@ $('#clearAll').onclick=async()=>{
     for(const r of S.results)if(r.status==='attente'||r.status==='en cours'){r.status='erreur';r.err='Interrompu'}
     if(S.cmp.t>S.tries)S.cmp.t=1;
     setStatus('Résultats précédents restaurés ('+S.results.length+' appels).');
-    renderSummary();
+    renderSummary();renderModels();
   }
 })();
 }
